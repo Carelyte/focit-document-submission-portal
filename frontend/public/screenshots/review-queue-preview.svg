@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 620" role="img" aria-labelledby="title description">
+  <title id="title">Staff document review preview</title>
+  <desc id="description">Sample staff dashboard with a student submission queue and review actions.</desc>
+  <rect width="1000" height="620" rx="22" fill="#f3f6fb"/>
+  <rect x="0" y="0" width="1000" height="58" rx="22" fill="#fff"/>
+  <path d="M0 36v22h1000V36" fill="#fff"/>
+  <circle cx="27" cy="29" r="6" fill="#ef7770"/><circle cx="48" cy="29" r="6" fill="#efbf5e"/><circle cx="69" cy="29" r="6" fill="#62bb7c"/>
+  <rect x="336" y="17" width="330" height="24" rx="12" fill="#f1f4f9"/>
+  <text x="501" y="33" fill="#7a8799" font-family="Arial,sans-serif" font-size="11" text-anchor="middle">focit-portal / staff-review</text>
+  <rect x="0" y="58" width="192" height="562" fill="#fff"/>
+  <image href="/nacos-lasu-logo.png" x="21" y="78" width="38" height="38"/>
+  <text x="67" y="96" fill="#193255" font-family="Arial,sans-serif" font-size="14" font-weight="700">FOCIT Portal</text>
+  <text x="67" y="112" fill="#73839a" font-family="Arial,sans-serif" font-size="9">LASU Staff Workspace</text>
+  <rect x="14" y="143" width="164" height="38" rx="10" fill="#eaf1ff"/>
+  <rect x="27" y="155" width="13" height="13" rx="3" fill="none" stroke="#2867c7" stroke-width="2"/>
+  <text x="52" y="168" fill="#2058af" font-family="Arial,sans-serif" font-size="12" font-weight="700">Overview</text>
+  <rect x="27" y="197" width="13" height="16" rx="2" fill="none" stroke="#71819a" stroke-width="1.6"/>
+  <text x="52" y="210" fill="#687994" font-family="Arial,sans-serif" font-size="12">Documents</text>
+  <path d="M27 247h5l4-9 5 18 4-9h5" fill="none" stroke="#71819a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="58" y="252" fill="#687994" font-family="Arial,sans-serif" font-size="12">Activity</text>
+  <rect x="15" y="555" width="161" height="45" rx="10" fill="#f6f8fc" stroke="#e0e8f3"/>
+  <text x="29" y="574" fill="#75849a" font-family="Arial,sans-serif" font-size="9">ACADEMIC SESSION</text>
+  <text x="29" y="589" fill="#29405f" font-family="Arial,sans-serif" font-size="10" font-weight="700">2025/2026</text>
+  <text x="222" y="92" fill="#75849a" font-family="Arial,sans-serif" font-size="10">Computer Science Department</text>
+  <text x="222" y="123" fill="#192d4b" font-family="Arial,sans-serif" font-size="24" font-weight="700">Document review</text>
+  <text x="222" y="145" fill="#74839a" font-family="Arial,sans-serif" font-size="11">Check student submissions and keep clearance moving.</text>
+  <rect x="828" y="78" width="145" height="34" rx="17" fill="#e8f3eb"/>
+  <circle cx="847" cy="95" r="5" fill="#338452"/>
+  <text x="860" y="99" fill="#307448" font-family="Arial,sans-serif" font-size="10" font-weight="700">STAFF PREVIEW</text>
+  <rect x="222" y="166" width="237" height="74" rx="13" fill="#fff" stroke="#e0e8f3"/>
+  <rect x="238" y="182" width="34" height="34" rx="10" fill="#fff3dc"/>
+  <circle cx="255" cy="199" r="9" fill="none" stroke="#a36c15" stroke-width="1.7"/>
+  <path d="M255 194v5l3 3" fill="none" stroke="#a36c15" stroke-width="1.7" stroke-linecap="round"/>
+  <text x="284" y="194" fill="#71819a" font-family="Arial,sans-serif" font-size="10">Awaiting review</text>
+  <text x="284" y="214" fill="#193255" font-family="Arial,sans-serif" font-size="19" font-weight="700">12</text>
+  <rect x="470" y="166" width="237" height="74" rx="13" fill="#fff" stroke="#e0e8f3"/>
+  <rect x="486" y="182" width="34" height="34" rx="10" fill="#e8f4eb"/>
+  <path d="m495 199 5 5 11-12" fill="none" stroke="#32804c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="532" y="194" fill="#71819a" font-family="Arial,sans-serif" font-size="10">Approved today</text>
+  <text x="532" y="214" fill="#193255" font-family="Arial,sans-serif" font-size="19" font-weight="700">8</text>
+  <rect x="718" y="166" width="255" height="74" rx="13" fill="#fff" stroke="#e0e8f3"/>
+  <rect x="734" y="182" width="34" height="34" rx="10" fill="#eaf1ff"/>
+  <path d="M743 199h17m-8-8 8 8-8 8" fill="none" stroke="#2867c7" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="780" y="194" fill="#71819a" font-family="Arial,sans-serif" font-size="10">Students in department</text>
+  <text x="780" y="214" fill="#193255" font-family="Arial,sans-serif" font-size="19" font-weight="700">46</text>
+  <rect x="222" y="258" width="751" height="337" rx="14" fill="#fff" stroke="#e0e8f3"/>
+  <text x="244" y="288" fill="#71819a" font-family="Arial,sans-serif" font-size="9" font-weight="700" letter-spacing="1.2">DEPARTMENT WORKSPACE</text>
+  <text x="244" y="310" fill="#1c2e4e" font-family="Arial,sans-serif" font-size="15" font-weight="700">Recent submissions</text>
+  <rect x="795" y="279" width="153" height="27" rx="8" fill="#f5f8fd" stroke="#dce5f2"/>
+  <circle cx="812" cy="292" r="5" fill="none" stroke="#71819a" stroke-width="1.3"/>
+  <path d="m816 296 4 4" stroke="#71819a" stroke-width="1.3" stroke-linecap="round"/>
+  <text x="826" y="296" fill="#8a97aa" font-family="Arial,sans-serif" font-size="9">Search submissions</text>
+  <path d="M243 328h709M243 393h709M243 458h709M243 523h709M243 578h709" stroke="#edf1f7"/>
+  <circle cx="263" cy="360" r="17" fill="#eaf1ff"/>
+  <text x="263" y="364" fill="#285eac" font-family="Arial,sans-serif" font-size="10" text-anchor="middle" font-weight="700">AS</text>
+  <text x="290" y="356" fill="#29405f" font-family="Arial,sans-serif" font-size="11" font-weight="700">Alex Sample</text>
+  <text x="290" y="371" fill="#8290a4" font-family="Arial,sans-serif" font-size="9">230000001 · Payment receipt</text>
+  <rect x="698" y="350" width="75" height="19" rx="9.5" fill="#fff3dc"/>
+  <text x="735" y="363" fill="#a36c15" font-family="Arial,sans-serif" font-size="8" text-anchor="middle" font-weight="700">PENDING</text>
+  <rect x="794" y="346" width="68" height="27" rx="7" fill="#e8f4eb"/>
+  <text x="828" y="363" fill="#327448" font-family="Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="700">Approve</text>
+  <rect x="869" y="346" width="75" height="27" rx="7" fill="#fff" stroke="#f0d7dc"/>
+  <text x="906" y="363" fill="#ac4a52" font-family="Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="700">Request fix</text>
+  <circle cx="263" cy="425" r="17" fill="#eaf4ec"/>
+  <text x="263" y="429" fill="#327448" font-family="Arial,sans-serif" font-size="10" text-anchor="middle" font-weight="700">JM</text>
+  <text x="290" y="421" fill="#29405f" font-family="Arial,sans-serif" font-size="11" font-weight="700">Jamie Morgan</text>
+  <text x="290" y="436" fill="#8290a4" font-family="Arial,sans-serif" font-size="9">230000002 · Admission letter</text>
+  <rect x="698" y="415" width="75" height="19" rx="9.5" fill="#fff3dc"/>
+  <text x="735" y="428" fill="#a36c15" font-family="Arial,sans-serif" font-size="8" text-anchor="middle" font-weight="700">PENDING</text>
+  <rect x="794" y="411" width="68" height="27" rx="7" fill="#e8f4eb"/>
+  <text x="828" y="428" fill="#327448" font-family="Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="700">Approve</text>
+  <rect x="869" y="411" width="75" height="27" rx="7" fill="#fff" stroke="#f0d7dc"/>
+  <text x="906" y="428" fill="#ac4a52" font-family="Arial,sans-serif" font-size="9" text-anchor="middle" font-weight="700">Request fix</text>
+  <circle cx="263" cy="490" r="17" fill="#fff3dc"/>
+  <text x="263" y="494" fill="#9a681b" font-family="Arial,sans-serif" font-size="10" text-anchor="middle" font-weight="700">TK</text>
+  <text x="290" y="486" fill="#29405f" font-family="Arial,sans-serif" font-size="11" font-weight="700">Taylor Kalu</text>
+  <text x="290" y="501" fill="#8290a4" font-family="Arial,sans-serif" font-size="9">230000003 · Letter of attestation</text>
+  <rect x="698" y="480" width="75" height="19" rx="9.5" fill="#e8f4eb"/>
+  <text x="735" y="493" fill="#39804d" font-family="Arial,sans-serif" font-size="8" text-anchor="middle" font-weight="700">APPROVED</text>
+  <rect x="794" y="476" width="68" height="27" rx="7" fill="#f3f6fa"/>
+  <text x="828" y="493" fill="#8794a7" font-family="Arial,sans-serif" font-size="9" text-anchor="middle">Reviewed</text>
+</svg>

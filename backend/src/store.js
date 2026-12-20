@@ -1,29 +1,32 @@
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DatabaseSync } from "node:sqlite";
+import pg from "pg";
 import dotenv from "dotenv";
 
+const { Pool } = pg;
 const backendDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 dotenv.config({ path: path.resolve(backendDir, "../.env"), quiet: true });
-const databasePath = process.env.DATABASE_PATH || path.join(backendDir, "data", "portal.sqlite");
-fs.mkdirSync(path.dirname(databasePath), { recursive: true });
 
-export const database = new DatabaseSync(databasePath);
+if (!process.env.DATABASE_URL) {
+  throw new Error("DATABASE_URL must be configured to connect to PostgreSQL");
+}
 
-database.exec(`
-  PRAGMA foreign_keys = ON;
+export const database = new Pool({ connectionString: process.env.DATABASE_URL });
+
+await database.query(`
   CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
-    matric TEXT NOT NULL COLLATE NOCASE UNIQUE,
-    email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    matric TEXT NOT NULL,
+    email TEXT NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('student', 'department', 'faculty')),
     department TEXT NOT NULL,
     level TEXT NOT NULL DEFAULT '',
     password_hash TEXT NOT NULL,
     password_salt TEXT NOT NULL
   );
+  CREATE UNIQUE INDEX IF NOT EXISTS users_matric_lower_unique ON users (lower(matric));
+  CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_unique ON users (lower(email));
   CREATE TABLE IF NOT EXISTS documents (
     id TEXT PRIMARY KEY,
     student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -67,102 +70,122 @@ export function publicUser(user) {
   };
 }
 
-export function findUserByMatric(matric) {
-  return database.prepare("SELECT * FROM users WHERE matric = ?").get(matric);
+export async function findUserByMatric(matric) {
+  const result = await database.query("SELECT * FROM users WHERE lower(matric) = lower($1)", [matric]);
+  return result.rows[0];
 }
 
-export function findUserById(id) {
-  return database.prepare("SELECT * FROM users WHERE id = ?").get(id);
+export async function findUserById(id) {
+  const result = await database.query("SELECT * FROM users WHERE id = $1", [id]);
+  return result.rows[0];
 }
 
-export function createUser(user) {
-  const insertUser = database.prepare(`
-    INSERT INTO users (id, name, matric, email, role, department, level, password_hash, password_salt)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-  const insertDocument = database.prepare(`
-    INSERT INTO documents (id, student_id, name, status, updated_at)
-    VALUES (?, ?, ?, 'pending', ?)
-  `);
-  database.exec("BEGIN IMMEDIATE");
+export async function createUser(user) {
+  const client = await database.connect();
   try {
-    insertUser.run(
+    await client.query("BEGIN");
+    await client.query(`
+      INSERT INTO users (id, name, matric, email, role, department, level, password_hash, password_salt)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    `, [
       user.id, user.name, user.matric, user.email, user.role,
       user.department, user.level, user.passwordHash, user.passwordSalt
-    );
+    ]);
     if (user.role === "student") {
       const now = new Date().toISOString();
-      requirements.forEach((name, index) => insertDocument.run(`${user.id}-doc-${index + 1}`, user.id, name, now));
+      for (const [index, name] of requirements.entries()) {
+        await client.query(`
+          INSERT INTO documents (id, student_id, name, status, updated_at)
+          VALUES ($1, $2, $3, 'pending', $4)
+        `, [`${user.id}-doc-${index + 1}`, user.id, name, now]);
+      }
     }
-    database.exec("COMMIT");
+    await client.query("COMMIT");
   } catch (error) {
-    database.exec("ROLLBACK");
+    await client.query("ROLLBACK");
     throw error;
+  } finally {
+    client.release();
   }
 }
 
-export function addActivity({ id, studentId, actor, action, document, at }) {
-  database.prepare(`
+export async function addActivity({ id, studentId, actor, action, document, at }) {
+  await database.query(`
     INSERT INTO activity (id, student_id, actor, action, document, at)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(id, studentId, actor, action, document, at);
+    VALUES ($1, $2, $3, $4, $5, $6)
+  `, [id, studentId, actor, action, document, at]);
 }
 
-export function findDocumentForUser(documentId, user) {
+export async function findDocumentForUser(documentId, user) {
   let sql = `
     SELECT documents.*, users.name AS student_name, users.matric AS student_matric,
       users.department AS student_department
     FROM documents JOIN users ON users.id = documents.student_id
-    WHERE documents.id = ?
+    WHERE documents.id = $1
   `;
   const params = [documentId];
   if (user.role === "student") {
-    sql += " AND documents.student_id = ?";
+    sql += " AND documents.student_id = $2";
     params.push(user.id);
   } else if (user.role === "department") {
-    sql += " AND users.department = ?";
+    sql += " AND users.department = $2";
     params.push(user.department);
   }
-  return database.prepare(sql).get(...params);
+  const result = await database.query(sql, params);
+  return result.rows[0];
 }
 
-export function listSubmissions(user) {
+export async function updateDocumentUpload({ id, studentId, fileName, storagePath, updatedAt }) {
+  await database.query(`
+    UPDATE documents SET status = 'pending', rejection_reason = NULL,
+      file_name = $1, storage_path = $2, updated_at = $3
+    WHERE id = $4 AND student_id = $5
+  `, [fileName, storagePath, updatedAt, id, studentId]);
+}
+
+export async function reviewDocument({ id, status, rejectionReason, updatedAt }) {
+  await database.query(`
+    UPDATE documents SET status = $1, rejection_reason = $2, updated_at = $3 WHERE id = $4
+  `, [status, rejectionReason, updatedAt, id]);
+}
+
+export async function listSubmissions(user) {
   const params = [];
   let filter = "";
   if (user.role === "student") {
-    filter = "WHERE documents.student_id = ?";
+    filter = "WHERE documents.student_id = $1";
     params.push(user.id);
   } else if (user.role === "department") {
-    filter = "WHERE users.department = ?";
+    filter = "WHERE users.department = $1";
     params.push(user.department);
   }
 
-  const documents = database.prepare(`
+  const documentResult = await database.query(`
     SELECT documents.id, documents.name, documents.status,
-      documents.rejection_reason AS rejectionReason,
-      documents.file_name AS fileName, documents.updated_at AS updatedAt,
-      documents.storage_path IS NOT NULL AS hasFile,
-      users.id AS studentId, users.name AS studentName, users.matric AS studentMatric,
-      users.department AS studentDepartment, users.level AS studentLevel
+      documents.rejection_reason AS "rejectionReason",
+      documents.file_name AS "fileName", documents.updated_at AS "updatedAt",
+      (documents.storage_path IS NOT NULL) AS "hasFile",
+      users.id AS "studentId", users.name AS "studentName", users.matric AS "studentMatric",
+      users.department AS "studentDepartment", users.level AS "studentLevel"
     FROM documents JOIN users ON users.id = documents.student_id
     ${filter}
     ORDER BY users.name, documents.name
-  `).all(...params);
+  `, params);
 
   const activityFilter = user.role === "student"
-    ? "WHERE activity.student_id = ?"
-    : user.role === "department" ? "WHERE users.department = ?" : "";
+    ? "WHERE activity.student_id = $1"
+    : user.role === "department" ? "WHERE users.department = $1" : "";
   const activityParams = user.role === "student" ? [user.id] : user.role === "department" ? [user.department] : [];
-  const activity = database.prepare(`
+  const activityResult = await database.query(`
     SELECT activity.id, activity.actor, activity.action, activity.document, activity.at
     FROM activity JOIN users ON users.id = activity.student_id
     ${activityFilter}
     ORDER BY activity.at DESC LIMIT 50
-  `).all(...activityParams);
+  `, activityParams);
 
   return {
     session: { id: "session-2026", name: "2025/2026 Registration", deadline: "2026-12-18", status: "active" },
-    documents,
-    activity
+    documents: documentResult.rows,
+    activity: activityResult.rows
   };
 }

@@ -5,6 +5,7 @@ A responsive web portal for student document submissions, department verificatio
 ## Project structure
 
 - `frontend/` - React + Vite interface
+- `frontend/public/screenshots/` - illustrative landing-page previews with sample information
 - `backend/` - Express REST API
 - `backend/uploads/` - private document storage location
 
@@ -18,8 +19,45 @@ npm run dev
 - Frontend: http://localhost:5170
 - API: http://localhost:5000
 
-Copy `.env.example` to `.env` before running the API.
-Set a unique, long `JWT_SECRET` in `.env` before deployment. The app persists user accounts, password hashes, document statuses, and audit entries in a local SQLite database at `backend/data/portal.sqlite`.
+The portal opens on a public landing page with separate sign-in routes for each role:
+
+- `/login/student` - student sign in; students can register at `/register`
+- `/login/department` - department staff sign in
+- `/login/faculty` - faculty administrator sign in
+- `/portal` - authenticated workspace
+
+Each sign-in page submits its expected role, and the API checks that the account role matches before issuing a session.
+
+Install PostgreSQL and create a dedicated login role and two empty databases (for example, in pgAdmin's Query Tool). Run each `CREATE` statement separately:
+
+```sql
+CREATE ROLE focit_app LOGIN PASSWORD 'replace-with-a-long-password';
+CREATE DATABASE focit_portal OWNER focit_app;
+CREATE DATABASE focit_portal_test OWNER focit_app;
+```
+
+Copy `.env.example` to `.env` and use the same role/password in both connection strings. Pick a URL-safe password (letters and numbers avoid URL-encoding issues), and configure a unique, long `JWT_SECRET` before running the API. The API creates its tables on startup. Keep `.env` private and never commit database credentials.
+
+The backend uses PostgreSQL for user accounts, password hashes, document statuses, and audit entries. Uploaded files remain in the private `backend/uploads/` directory.
+
+### Migrating an existing SQLite database
+
+Stop the running API, back up `backend/data/portal.sqlite` and `backend/uploads/`, configure `DATABASE_URL` for an empty PostgreSQL database, then run:
+
+```powershell
+npm run migrate:sqlite -w backend
+```
+
+The migration copies users, documents, and activity in one transaction and verifies the row counts. Existing uploaded files stay in `backend/uploads/`; their database references are preserved. Keep the backups until you have verified sign-in, document previews, and reviews against PostgreSQL. Do not start the API against a populated PostgreSQL database before running the migration if you intend to import SQLite data.
+
+### Tests
+
+Tests load `TEST_DATABASE_URL` from `.env` and refuse to run unless it points to a separate database whose name ends in `_test`. The test suite clears its tables, so never point it at production or a database containing data you need.
+
+```powershell
+npm test
+```
+
 
 ## Included workflow
 

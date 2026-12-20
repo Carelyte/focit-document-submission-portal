@@ -1,13 +1,22 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
+import dotenv from "dotenv";
 
-const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "focit-portal-test-"));
+dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.env"), quiet: true });
+const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+if (!testDatabaseUrl) {
+  throw new Error("Set TEST_DATABASE_URL to a dedicated PostgreSQL database whose name ends in _test");
+}
+const testDatabaseName = new URL(testDatabaseUrl).pathname.slice(1);
+if (!testDatabaseName.endsWith("_test")) {
+  throw new Error("TEST_DATABASE_URL must point to a database whose name ends in _test");
+}
 process.env.NODE_ENV = "test";
-process.env.DATABASE_PATH = path.join(temporaryDirectory, "test.sqlite");
+process.env.DATABASE_URL = testDatabaseUrl;
 process.env.JWT_SECRET = crypto.randomBytes(48).toString("hex");
 process.env.STAFF_ACCOUNTS_JSON = JSON.stringify([
   {
@@ -36,7 +45,9 @@ process.env.STAFF_ACCOUNTS_JSON = JSON.stringify([
   }
 ]);
 
-const { app, database } = await import("../src/server.js");
+const { database } = await import("../src/store.js");
+await database.query("TRUNCATE TABLE activity, documents, users CASCADE");
+const { app } = await import("../src/server.js");
 const server = app.listen(0);
 await new Promise((resolve) => server.once("listening", resolve));
 const baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -64,15 +75,19 @@ let otherStudentToken;
 
 after(async () => {
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-  database.close();
-  fs.rmSync(temporaryDirectory, { recursive: true, force: true });
+  const uploadedFiles = await database.query("SELECT storage_path FROM documents WHERE storage_path IS NOT NULL");
+  const uploadDirectory = path.resolve("uploads");
+  for (const { storage_path: storagePath } of uploadedFiles.rows) {
+    fs.rmSync(path.join(uploadDirectory, path.basename(storagePath)), { force: true });
+  }
+  await database.end();
 });
 
 test("matric number alone cannot sign in", async () => {
   const { response } = await request("/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ matric: student.matric })
+    body: JSON.stringify({ matric: student.matric, role: "student" })
   });
   assert.equal(response.status, 400);
 });
@@ -87,7 +102,9 @@ test("registration creates a private account and its own checklist", async () =>
   assert.equal(body.user.matric, student.matric);
   assert.equal("password" in body.user, false);
   assert.equal("password_hash" in body.user, false);
-  const storedPassword = database.prepare("SELECT password_hash, password_salt FROM users WHERE id = ?").get(body.user.id);
+  const storedPassword = (await database.query(
+    "SELECT password_hash, password_salt FROM users WHERE id = $1", [body.user.id]
+  )).rows[0];
   assert.notEqual(storedPassword.password_hash, student.password);
   assert.equal(storedPassword.password_hash.length, 128);
   assert.equal(storedPassword.password_salt.length, 32);
@@ -106,16 +123,30 @@ test("sign-in requires the correct password and duplicate accounts are rejected"
   const wrongPassword = await request("/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ matric: student.matric, password: "IncorrectPassword123" })
+    body: JSON.stringify({ matric: student.matric, password: "IncorrectPassword123", role: "student" })
   });
   assert.equal(wrongPassword.response.status, 401);
 
   const correctPassword = await request("/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ matric: student.matric, password: student.password })
+    body: JSON.stringify({ matric: student.matric, password: student.password, role: "student" })
   });
   assert.equal(correctPassword.response.status, 200);
+
+  const wrongPortal = await request("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ matric: student.matric, password: student.password, role: "faculty" })
+  });
+  assert.equal(wrongPortal.response.status, 401);
+
+  const missingRole = await request("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: { matric: student.matric, password: student.password }
+  });
+  assert.equal(missingRole.response.status, 400);
 
   const duplicate = await request("/api/auth/register", {
     method: "POST",
@@ -180,7 +211,7 @@ test("only signed-in users within their access scope can preview uploaded docume
   const departmentLogin = await request("/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: { matric: "CS-ADMIN", password: "AsecureDepartment123" }
+    body: { matric: "CS-ADMIN", password: "AsecureDepartment123", role: "department" }
   });
   const departmentPreview = await fetch(`${baseUrl}/api/submissions/documents/${studentDocumentId}/file`, {
     headers: { Authorization: `Bearer ${departmentLogin.body.token}` }
@@ -190,7 +221,7 @@ test("only signed-in users within their access scope can preview uploaded docume
   const otherDepartmentLogin = await request("/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: { matric: "OTHER-ADMIN", password: "AsecureOtherDept123" }
+    body: { matric: "OTHER-ADMIN", password: "AsecureOtherDept123", role: "department" }
   });
   const otherDepartmentPreview = await fetch(`${baseUrl}/api/submissions/documents/${studentDocumentId}/file`, {
     headers: { Authorization: `Bearer ${otherDepartmentLogin.body.token}` }
@@ -200,7 +231,7 @@ test("only signed-in users within their access scope can preview uploaded docume
   const facultyLogin = await request("/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: { matric: "FOCIT-ADMIN", password: "AsecureFaculty123" }
+    body: { matric: "FOCIT-ADMIN", password: "AsecureFaculty123", role: "faculty" }
   });
   const facultyPreview = await fetch(`${baseUrl}/api/submissions/documents/${studentDocumentId}/file`, {
     headers: { Authorization: `Bearer ${facultyLogin.body.token}` }

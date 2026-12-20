@@ -17,7 +17,9 @@ import {
   findUserById,
   findUserByMatric,
   listSubmissions,
-  publicUser
+  publicUser,
+  reviewDocument,
+  updateDocumentUpload
 } from "./store.js";
 
 const backendDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -33,7 +35,7 @@ const uploadDir = path.join(backendDir, "uploads");
 const scrypt = promisify(crypto.scrypt);
 
 function isUniqueConstraint(error) {
-  return error?.errcode === 2067 || error?.code === "SQLITE_CONSTRAINT_UNIQUE";
+  return error?.code === "23505";
 }
 
 fs.mkdirSync(uploadDir, { recursive: true });
@@ -104,33 +106,38 @@ async function seedStaffAccounts() {
       throw new Error(`Staff password for ${account.matric} must be 10–128 characters and include uppercase, lowercase, and a number`);
     }
     const { hash, salt } = await hashPassword(account.password);
-    const existing = findUserByMatric(account.matric);
+    const existing = await findUserByMatric(account.matric);
     const id = existing?.id || crypto.randomUUID();
-    database.prepare(`
+    await database.query(`
       INSERT INTO users (id, name, matric, email, role, department, level, password_hash, password_salt)
-      VALUES (?, ?, ?, ?, ?, ?, '', ?, ?)
-      ON CONFLICT(matric) DO UPDATE SET
+      VALUES ($1, $2, $3, $4, $5, $6, '', $7, $8)
+      ON CONFLICT (id) DO UPDATE SET
         name = excluded.name, email = excluded.email, role = excluded.role,
         department = excluded.department, password_hash = excluded.password_hash,
         password_salt = excluded.password_salt
-    `).run(id, account.name.trim(), account.matric.trim(), account.email.trim().toLowerCase(),
-      account.role, account.department.trim(), hash, salt);
+    `, [id, account.name.trim(), account.matric.trim(), account.email.trim().toLowerCase(),
+      account.role, account.department.trim(), hash, salt]);
   }
 }
 
 await seedStaffAccounts();
 
-function authenticate(req, res, next) {
+async function authenticate(req, res, next) {
   const token = req.headers.authorization?.replace(/^Bearer\s+/i, "");
   if (!token) return res.status(401).json({ message: "Authentication required" });
+  let payload;
   try {
-    const payload = jwt.verify(token, jwtSecret);
-    const user = findUserById(payload.id);
+    payload = jwt.verify(token, jwtSecret);
+  } catch {
+    return res.status(401).json({ message: "Invalid or expired session" });
+  }
+  try {
+    const user = await findUserById(payload.id);
     if (!user) return res.status(401).json({ message: "Account is no longer available" });
     req.user = user;
     next();
-  } catch {
-    res.status(401).json({ message: "Invalid or expired session" });
+  } catch (error) {
+    next(error);
   }
 }
 
@@ -155,7 +162,7 @@ app.post("/api/auth/register", async (req, res, next) => {
       passwordHash: hash,
       passwordSalt: salt
     };
-    createUser(user);
+    await createUser(user);
     const token = jwt.sign({ id: user.id }, jwtSecret, { expiresIn: "8h" });
     res.status(201).json({ token, user: publicUser({ ...user, password_hash: hash, password_salt: salt }) });
   } catch (error) {
@@ -169,11 +176,15 @@ app.post("/api/auth/register", async (req, res, next) => {
 app.post("/api/auth/login", async (req, res, next) => {
   const matric = String(req.body?.matric || "").trim();
   const password = String(req.body?.password || "");
+  const role = String(req.body?.role || "");
   if (!matric || !password) return res.status(400).json({ message: "Enter your matric number and password" });
+  if (!["student", "department", "faculty"].includes(role)) {
+    return res.status(400).json({ message: "Choose your sign-in portal" });
+  }
   try {
-    const user = findUserByMatric(matric);
-    if (!user || !(await passwordMatches(password, user))) {
-      return res.status(401).json({ message: "Incorrect matric number or password" });
+    const user = await findUserByMatric(matric);
+    if (!user || user.role !== role || !(await passwordMatches(password, user))) {
+      return res.status(401).json({ message: "Incorrect ID, password, or sign-in portal" });
     }
     const token = jwt.sign({ id: user.id }, jwtSecret, { expiresIn: "8h" });
     res.json({ token, user: publicUser(user) });
@@ -186,41 +197,44 @@ app.get("/api/me", authenticate, (req, res) => {
   res.json({ user: publicUser(req.user) });
 });
 
-app.get("/api/submissions", authenticate, allow("student", "department", "faculty"), (req, res) => {
-  res.json(listSubmissions(req.user));
+app.get("/api/submissions", authenticate, allow("student", "department", "faculty"), async (req, res) => {
+  res.json(await listSubmissions(req.user));
 });
 
-app.post("/api/submissions/documents/:id", authenticate, allow("student"), (req, res, next) => {
-  const document = findDocumentForUser(req.params.id, req.user);
+app.post("/api/submissions/documents/:id", authenticate, allow("student"), async (req, res, next) => {
+  const document = await findDocumentForUser(req.params.id, req.user);
   if (!document) return res.status(404).json({ message: "Document requirement not found" });
-  upload.single("document")(req, res, (error) => {
-    if (error) return next(error);
-    if (!req.file) return res.status(400).json({ message: "A PDF or clear photo is required" });
-    const updatedAt = new Date().toISOString();
-    database.prepare(`
-      UPDATE documents SET status = 'pending', rejection_reason = NULL,
-        file_name = ?, storage_path = ?, updated_at = ?
-      WHERE id = ? AND student_id = ?
-    `).run(req.file.originalname, req.file.filename, updatedAt, document.id, req.user.id);
-    addActivity({
-      id: crypto.randomUUID(),
-      studentId: req.user.id,
-      actor: req.user.name,
-      action: "uploaded",
-      document: document.name,
-      at: updatedAt
-    });
-    res.status(201).json({
-      document: {
-        id: document.id, name: document.name, status: "pending",
-        rejectionReason: null, fileName: req.file.originalname, hasFile: true, updatedAt
-      }
-    });
+  req.document = document;
+  next();
+}, upload.single("document"), async (req, res) => {
+  const { document } = req;
+  if (!req.file) return res.status(400).json({ message: "A PDF or clear photo is required" });
+  const updatedAt = new Date().toISOString();
+  await updateDocumentUpload({
+    id: document.id,
+    studentId: req.user.id,
+    fileName: req.file.originalname,
+    storagePath: req.file.filename,
+    updatedAt
+  });
+  await addActivity({
+    id: crypto.randomUUID(),
+    studentId: req.user.id,
+    actor: req.user.name,
+    action: "uploaded",
+    document: document.name,
+    at: updatedAt
+  });
+  res.status(201).json({
+    document: {
+      id: document.id, name: document.name, status: "pending",
+      rejectionReason: null, fileName: req.file.originalname, hasFile: true, updatedAt
+    }
   });
 });
 
-app.get("/api/submissions/documents/:id/file", authenticate, allow("student", "department", "faculty"), (req, res, next) => {
-  const document = findDocumentForUser(req.params.id, req.user);
+app.get("/api/submissions/documents/:id/file", authenticate, allow("student", "department", "faculty"), async (req, res, next) => {
+  const document = await findDocumentForUser(req.params.id, req.user);
   if (!document || !document.storage_path || !document.file_name) {
     return res.status(404).json({ message: "Document file not found" });
   }
@@ -232,7 +246,7 @@ app.get("/api/submissions/documents/:id/file", authenticate, allow("student", "d
   if (!fs.existsSync(filePath)) return res.status(404).json({ message: "Document file not found" });
 
   const viewedAt = new Date().toISOString();
-  addActivity({
+  await addActivity({
     id: crypto.randomUUID(),
     studentId: document.student_id,
     actor: req.user.name,
@@ -247,20 +261,18 @@ app.get("/api/submissions/documents/:id/file", authenticate, allow("student", "d
   res.sendFile(filePath);
 });
 
-app.patch("/api/submissions/documents/:id/review", authenticate, allow("department", "faculty"), (req, res) => {
+app.patch("/api/submissions/documents/:id/review", authenticate, allow("department", "faculty"), async (req, res) => {
   const { status, reason } = req.body || {};
   if (!["approved", "rejected"].includes(status)) return res.status(400).json({ message: "Invalid status" });
   if (status === "rejected" && !String(reason || "").trim()) {
     return res.status(400).json({ message: "A rejection reason is mandatory" });
   }
-  const document = findDocumentForUser(req.params.id, req.user);
+  const document = await findDocumentForUser(req.params.id, req.user);
   if (!document) return res.status(404).json({ message: "Document requirement not found" });
   const updatedAt = new Date().toISOString();
   const rejectionReason = status === "rejected" ? String(reason).trim() : null;
-  database.prepare(`
-    UPDATE documents SET status = ?, rejection_reason = ?, updated_at = ? WHERE id = ?
-  `).run(status, rejectionReason, updatedAt, document.id);
-  addActivity({
+  await reviewDocument({ id: document.id, status, rejectionReason, updatedAt });
+  await addActivity({
     id: crypto.randomUUID(),
     studentId: document.student_id,
     actor: req.user.name,
